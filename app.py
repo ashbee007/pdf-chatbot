@@ -1,4 +1,5 @@
 import streamlit as st
+import json
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -7,13 +8,20 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_groq import ChatGroq
 from langchain_classic.chains import RetrievalQA
 
+# Load configuration from appsettings.json
+def load_settings():
+    with open("appsettings.json", "r") as f:
+        return json.load(f)
+
+config = load_settings()
+
 def process_pdf(file_path):
     loader = PyPDFLoader(file_path)
     documents = loader.load()
 
     text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200
+        chunk_size=config["text_splitter"]["chunk_size"],
+        chunk_overlap=config["text_splitter"]["chunk_overlap"]
     )
 
     chunks = text_splitter.split_documents(documents)
@@ -21,27 +29,27 @@ def process_pdf(file_path):
 
 def embedding_model():
     return HuggingFaceEmbeddings(
-        model_name="sentence-transformers/all-MiniLM-L6-v2"
+        model_name=config["embeddings"]["model_name"]
     )
 
 def get_llm():
     return ChatGroq(
-        groq_api_key="",
-        model_name="llama-3.1-8b-instant"
+        groq_api_key=config["groq"]["api_key"],
+        model_name=config["groq"]["model_name"]
     )
 
-st.set_page_config(page_title="PDF Chatbot", page_icon="📄")
+st.set_page_config(page_title=config["app"]["title"], page_icon=config["app"]["page_icon"])
 
-st.title("PDF Chatbot")
+st.title(config["app"]["title"])
 
-file = st.file_uploader("Upload PDF", type="pdf")
+file = st.file_uploader("Upload PDF", type=config["file"]["upload_type"])
 
 if file is not None:
 
-    with open("temp.pdf", "wb") as f:
+    with open(config["file"]["temp_pdf_path"], "wb") as f:
         f.write(file.read())
 
-    chunks = process_pdf("temp.pdf")
+    chunks = process_pdf(config["file"]["temp_pdf_path"])
 
     model = embedding_model()
 
@@ -49,7 +57,7 @@ if file is not None:
 
     qa_chain = RetrievalQA.from_chain_type(
         llm=get_llm(),
-        chain_type="stuff",
+        chain_type=config["retrieval"]["chain_type"],
         retriever=vector_store.as_retriever()
     )
 
